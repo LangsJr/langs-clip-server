@@ -1047,7 +1047,11 @@
         function ytEmbedUrl(clip){
           var id = ytId(clip && clip.sourceUrl);
           if (!id) return null;
-          return "https://www.youtube.com/embed/" + id + "?start=" + startToSecs(clip.start) + "&autoplay=1&rel=0";
+          // Mainkan HANYA segmen klip ini: mulai dari menit awal klip,
+          // berhenti setelah durasi klip (param end YouTube).
+          var start = startToSecs(clip.start);
+          var end = start + (parseInt(clip.dur, 10) || 60);
+          return "https://www.youtube.com/embed/" + id + "?start=" + start + "&end=" + end + "&autoplay=1&rel=0";
         }
         function thumbFor(clip){
           // Thumbnail video asli dulu (dari oEmbed saat generate, atau

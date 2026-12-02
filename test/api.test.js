@@ -90,6 +90,28 @@ async function main() {
   r = await req('POST', '/api/clips/generate', { url: 'bukan-link', category: 'podcast', count: 5 }, 'rina');
   check('generate link tidak valid 400', r.status === 400);
 
+  // --- generate klip: judul klip mengikuti judul video aslinya ---
+  // Stub fetch: oEmbed YouTube dibalas metadata palsu, sisanya ke fetch asli.
+  const realFetch = global.fetch;
+  global.fetch = async (input, init) => {
+    const u = String(input);
+    if (u.includes('youtube.com/oembed')) {
+      return { ok: true, json: async () => ({ title: 'NICO BELLIC KEMBALI.... GTA 6 GAMEPLAY #17', author_name: 'Windah Basudara', thumbnail_url: 'https://i.ytimg.com/vi/mQ7Hd8780zU/hqdefault.jpg' }) };
+    }
+    return realFetch(input, init);
+  };
+  r = await req('POST', '/api/clips/generate', { url: 'https://www.youtube.com/live/mQ7Hd8780zU?si=YlFWI5qtkSdEeq76', category: 'gaming', count: 3, duration: '60', layout: 'full', subtitle: 'karaoke' }, 'rina');
+  check('generate live YouTube 201 + video meta', r.status === 201 && r.data.video && r.data.video.title === 'NICO BELLIC KEMBALI.... GTA 6 GAMEPLAY #17' && r.data.video.channel === 'Windah Basudara');
+  check('judul klip menyebut judul video asli', r.status === 201 && r.data.clips && r.data.clips.length === 3 && r.data.clips.every((c) => /nico bellic|gta 6/i.test(c.t)));
+  // oEmbed gagal (404) -> fallback ke bank kategori, tetap 201.
+  global.fetch = async (input, init) => {
+    if (String(input).includes('youtube.com/oembed')) return { ok: false, status: 404, json: async () => ({}) };
+    return realFetch(input, init);
+  };
+  r = await req('POST', '/api/clips/generate', { url: 'https://www.youtube.com/watch?v=tidakada12345', category: 'gaming', count: 2, duration: '60', layout: 'full', subtitle: 'karaoke' }, 'rina');
+  check('oEmbed gagal -> fallback bank, tetap 201', r.status === 201 && r.data.video === null && r.data.clips && r.data.clips.length === 2);
+  global.fetch = realFetch;
+
   // --- jadwal ---
   r = await req('POST', '/api/schedules', { clipId, platform: 'TikTok', when: new Date(Date.now() + 86400000).toISOString() }, 'rina');
   check('buat jadwal 201', r.status === 201 && r.data.schedule && r.data.schedule.platform === 'TikTok');
@@ -148,7 +170,8 @@ async function main() {
   r = await req('DELETE', '/api/clips/' + clipId, null, 'rina');
   check('hapus klip 200', r.status === 200);
   r = await req('GET', '/api/clips', null, 'rina');
-  check('list klip tinggal 4', r.status === 200 && r.data.clips.length === 4);
+  // (5 klip pertama + 3 klip live YouTube + 2 klip fallback = 10, hapus 1 -> 9)
+  check('list klip tinggal 9', r.status === 200 && r.data.clips.length === 9);
   r = await req('PATCH', '/api/auth/profile', { name: 'Rina P.', favCategory: 'gaming' }, 'rina');
   check('update profil 200', r.status === 200 && r.data.user.name === 'Rina P.' && r.data.user.favCategory === 'gaming');
   r = await req('POST', '/api/auth/logout', null, 'rina');

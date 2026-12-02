@@ -26,7 +26,7 @@ const path = require('path');
 const express = require('express');
 const { dbQuery, dbOne, dbAvailable, DbUnavailable } = require('../lib/db');
 const auth = require('../lib/auth');
-const { buildClips } = require('../lib/clips');
+const { buildClips, fetchVideoMeta } = require('../lib/clips');
 const { CATEGORIES, LAYOUTS, SUBTITLES, DURATIONS, PLATFORMS } = require('../lib/queries');
 
 const app = express();
@@ -243,7 +243,10 @@ app.post('/api/clips/generate', requireAuth(async (req, res, next) => {
     const dur = DURATIONS.includes(String(duration)) ? String(duration) : '60';
     const lay = LAYOUTS.includes(layout) ? layout : 'full';
     const sub = SUBTITLES.includes(subtitle) ? subtitle : 'karaoke';
-    const drafts = buildClips({ url: String(url).trim(), category, count: n, duration: dur });
+    // Ambil judul + channel video aslinya (YouTube oEmbed, tanpa API key).
+    // Gagal = null, lalu klip dibuat dari bank kategori seperti sebelumnya.
+    const meta = await fetchVideoMeta(String(url).trim());
+    const drafts = buildClips({ url: String(url).trim(), category, count: n, duration: dur, videoTitle: meta && meta.title, videoChannel: meta && meta.channel });
     const saved = [];
     for (const d of drafts) {
       const id = auth.newId();
@@ -254,7 +257,7 @@ app.post('/api/clips/generate', requireAuth(async (req, res, next) => {
       );
       saved.push({ id, t: d.title, d: d.description, tags: d.tags, cap: d.caption, words: d.words, start: d.startAt, score: d.score, dur: d.durationSec, category, layout: lay, subtitle: sub });
     }
-    res.status(201).json({ ok: true, clips: saved });
+    res.status(201).json({ ok: true, video: meta || null, clips: saved });
   } catch (e) { next(e); }
 }));
 

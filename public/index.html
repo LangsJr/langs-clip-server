@@ -1125,6 +1125,14 @@
           runProgress(function(){});
           call.then(function(data){
             currentClips = data.clips || [];
+            var metaEl = $("resultsMeta");
+            if (metaEl){
+              if (data.video && data.video.title){
+                metaEl.innerHTML = 'Klip dari &ldquo;' + esc(data.video.title) + '&rdquo;' + (data.video.channel ? ' — ' + esc(data.video.channel) : '') + '. Diurutkan dari <b>skor viral tertinggi</b>.';
+              } else {
+                metaEl.innerHTML = 'Diurutkan dari <b>skor viral tertinggi</b>. Klik putar untuk pratinjau, unduh, atau jadwalkan postingnya.';
+              }
+            }
             renderClips();
             loadDashboardData();
             btn.disabled = false;

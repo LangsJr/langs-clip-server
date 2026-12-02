@@ -1029,7 +1029,17 @@
         }
 
         var SUB_CLASS = { karaoke:"", bold:"sub-bold", pop:"sub-pop", minimal:"sub-min" };
+        function ytThumb(url){
+          var m = String(url || "").match(/(?:youtube\.com\/(?:watch\?[^#]*v=|live\/|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+          return m ? "https://i.ytimg.com/vi/" + m[1] + "/hqdefault.jpg" : null;
+        }
         function thumbFor(clip){
+          // Thumbnail video asli dulu (dari oEmbed saat generate, atau
+          // dihitung dari link sumber untuk klip lama); gambar stok
+          // per kategori hanya dipakai kalau linknya bukan YouTube.
+          if (clip && clip.thumb) return clip.thumb;
+          var yt = clip && ytThumb(clip.sourceUrl);
+          if (yt) return yt;
           var kat = (clip && clip.category) || sel.kategori;
           return THUMBS[kat] || THUMBS.podcast;
         }

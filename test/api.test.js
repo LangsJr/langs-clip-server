@@ -103,6 +103,7 @@ async function main() {
   r = await req('POST', '/api/clips/generate', { url: 'https://www.youtube.com/live/mQ7Hd8780zU?si=YlFWI5qtkSdEeq76', category: 'gaming', count: 3, duration: '60', layout: 'full', subtitle: 'karaoke' }, 'rina');
   check('generate live YouTube 201 + video meta', r.status === 201 && r.data.video && r.data.video.title === 'NICO BELLIC KEMBALI.... GTA 6 GAMEPLAY #17' && r.data.video.channel === 'Windah Basudara');
   check('judul klip menyebut judul video asli', r.status === 201 && r.data.clips && r.data.clips.length === 3 && r.data.clips.every((c) => /nico bellic|gta 6/i.test(c.t)));
+  check('thumbnail klip = thumbnail video asli', r.status === 201 && r.data.clips && r.data.clips.every((c) => typeof c.thumb === 'string' && c.thumb === 'https://i.ytimg.com/vi/mQ7Hd8780zU/hqdefault.jpg'));
   // oEmbed gagal (404) -> fallback ke bank kategori, tetap 201.
   global.fetch = async (input, init) => {
     if (String(input).includes('youtube.com/oembed')) return { ok: false, status: 404, json: async () => ({}) };
@@ -110,6 +111,7 @@ async function main() {
   };
   r = await req('POST', '/api/clips/generate', { url: 'https://www.youtube.com/watch?v=tidakada12345', category: 'gaming', count: 2, duration: '60', layout: 'full', subtitle: 'karaoke' }, 'rina');
   check('oEmbed gagal -> fallback bank, tetap 201', r.status === 201 && r.data.video === null && r.data.clips && r.data.clips.length === 2);
+  check('fallback: thumbnail klip null', r.status === 201 && r.data.clips && r.data.clips.every((c) => c.thumb === null));
   global.fetch = realFetch;
 
   // --- jadwal ---

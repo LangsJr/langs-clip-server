@@ -1205,9 +1205,9 @@
         var modal = $("#playerModal");
         function stopPlayback(){
           if (playTimer){ clearInterval(playTimer); playTimer = null; }
-          var mv = $("modalVideo");
+          var mv = $("#modalVideo");
           if (mv){ mv.innerHTML = ""; mv.style.display = "none"; }
-          var mi = $("modalImg");
+          var mi = $("#modalImg");
           if (mi) mi.style.display = "";
         }
         function openPlayer(clip){
@@ -1229,7 +1229,7 @@
           if (embed){
             // Video ASLI dari link yang ditempel: diputar langsung dari
             // YouTube, mulai dari menit awal klip ini.
-            var mv = $("modalVideo");
+            var mv = $("#modalVideo");
             mv.innerHTML = '<iframe src="' + embed + '" title="Video asli: ' + esc(clip.t) + '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>';
             mv.style.display = "";
             $("modalImg").style.display = "none";

@@ -104,6 +104,7 @@ async function main() {
   check('generate live YouTube 201 + video meta', r.status === 201 && r.data.video && r.data.video.title === 'NICO BELLIC KEMBALI.... GTA 6 GAMEPLAY #17' && r.data.video.channel === 'Windah Basudara');
   check('judul klip menyebut judul video asli', r.status === 201 && r.data.clips && r.data.clips.length === 3 && r.data.clips.every((c) => /nico bellic|gta 6/i.test(c.t)));
   check('thumbnail klip = thumbnail video asli', r.status === 201 && r.data.clips && r.data.clips.every((c) => typeof c.thumb === 'string' && c.thumb === 'https://i.ytimg.com/vi/mQ7Hd8780zU/hqdefault.jpg'));
+  check('klip menyertakan sourceUrl (untuk embed video asli)', r.status === 201 && r.data.clips && r.data.clips.every((c) => typeof c.sourceUrl === 'string' && c.sourceUrl.includes('mQ7Hd8780zU')));
   // oEmbed gagal (404) -> fallback ke bank kategori, tetap 201.
   global.fetch = async (input, init) => {
     if (String(input).includes('youtube.com/oembed')) return { ok: false, status: 404, json: async () => ({}) };

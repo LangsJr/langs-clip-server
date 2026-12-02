@@ -255,7 +255,7 @@ app.post('/api/clips/generate', requireAuth(async (req, res, next) => {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
         [id, req.user.id, String(url).trim(), category, lay, sub, d.title, d.description, d.tags, d.caption, JSON.stringify(d.words), d.startAt, d.score, d.durationSec]
       );
-      saved.push({ id, t: d.title, d: d.description, tags: d.tags, cap: d.caption, words: d.words, start: d.startAt, score: d.score, dur: d.durationSec, category, layout: lay, subtitle: sub, thumb: meta && meta.thumbnail ? meta.thumbnail : null });
+      saved.push({ id, t: d.title, d: d.description, tags: d.tags, cap: d.caption, words: d.words, start: d.startAt, score: d.score, dur: d.durationSec, category, layout: lay, subtitle: sub, thumb: meta && meta.thumbnail ? meta.thumbnail : null, sourceUrl: String(url).trim() });
     }
     res.status(201).json({ ok: true, video: meta || null, clips: saved });
   } catch (e) { next(e); }

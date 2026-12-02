@@ -1232,7 +1232,7 @@
             var mv = $("#modalVideo");
             mv.innerHTML = '<iframe src="' + embed + '" title="Video asli: ' + esc(clip.t) + '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>';
             mv.style.display = "";
-            $("modalImg").style.display = "none";
+            $("#modalImg").style.display = "none";
             words.forEach(function(wEl){ wEl.className = "w done"; });
             $("modalTime").textContent = "Video asli · mulai " + (clip.start || "0:00");
             if (pbar) pbar.style.display = "none";
@@ -1360,7 +1360,9 @@
             myClips.slice(0, 6).forEach(function(c){
               var row = document.createElement("div");
               row.className = "my-clip";
-              row.innerHTML = "<span>" + esc(c.t) + '</span><span class="sc">' + c.score + "</span>";
+              row.innerHTML = "<span>" + esc(c.t) + '</span><span class="sc">' + c.score + "</span>" +
+                '<button class="mini-btn" type="button">Putar</button>';
+              row.querySelector("button").addEventListener("click", function(){ openPlayer(c); });
               list.appendChild(row);
             });
           }

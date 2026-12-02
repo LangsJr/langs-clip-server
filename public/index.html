@@ -1154,7 +1154,7 @@
           runProgress(function(){});
           call.then(function(data){
             currentClips = data.clips || [];
-            var metaEl = $("resultsMeta");
+            var metaEl = $("#resultsMeta");
             if (metaEl){
               if (data.video && data.video.title){
                 metaEl.innerHTML = 'Klip dari &ldquo;' + esc(data.video.title) + '&rdquo;' + (data.video.channel ? ' — ' + esc(data.video.channel) : '') + '. Diurutkan dari <b>skor viral tertinggi</b>.';
@@ -1234,11 +1234,11 @@
             mv.style.display = "";
             $("#modalImg").style.display = "none";
             words.forEach(function(wEl){ wEl.className = "w done"; });
-            $("modalTime").textContent = "Video asli · mulai " + (clip.start || "0:00");
+            $("#modalTime").textContent = "Video asli · mulai " + (clip.start || "0:00");
             if (pbar) pbar.style.display = "none";
           } else {
             if (pbar) pbar.style.display = "";
-            $("modalTime").textContent = "0:00 / " + fmtDur(clip.dur);
+            $("#modalTime").textContent = "0:00 / " + fmtDur(clip.dur);
             var previewSecs = Math.min(clip.dur, 12), elapsed = 0;
             playTimer = setInterval(function(){
               elapsed += 0.1;

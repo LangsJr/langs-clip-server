@@ -325,8 +325,12 @@
       .split-game iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
       .split-game img{width:100%;height:100%;object-fit:cover}
       .video-tap{position:absolute;inset:0;z-index:5;background:transparent;cursor:pointer}
-      .paused-cover{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(0,0,0,.78);cursor:pointer;color:#fff}
+      .paused-cover{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(0,0,0,.94);cursor:pointer;color:#fff}
       .paused-cover .paused-play{width:66px;height:66px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#111}
+      .paused-cover .paused-spinner{display:none;width:44px;height:44px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:var(--accent);animation:pcspin 1s linear infinite}
+      .paused-cover.resuming .paused-play{display:none}
+      .paused-cover.resuming .paused-spinner{display:block}
+      @keyframes pcspin{to{transform:rotate(360deg)}}
       .paused-cover span{font-size:.85rem;font-weight:700}
 
       /* schedule list */
@@ -891,7 +895,8 @@
           <div class="video-tap" id="videoTap" style="display:none" title="Ketuk untuk jeda / lanjut"></div>
           <div class="paused-cover" id="pausedCover" style="display:none">
             <div class="paused-play"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>
-            <span>Dijeda — ketuk untuk lanjut</span>
+            <div class="paused-spinner"></div>
+            <span id="pausedCoverText">Dijeda — ketuk untuk lanjut</span>
           </div>
           <div class="score-badge p-score"><b id="modalScore">90</b><span>Skor Viral</span></div>
           <div class="big-caption" id="modalCaption"></div>
@@ -1257,6 +1262,24 @@
         var modalSyncTimer = null;
         var modalReadyCount = 0;
         var modalShouldPlay = true;
+        var modalCoverHideTimer = null;
+        function setPausedCover(mode){
+          var cover = $("#pausedCover");
+          if (!cover) return;
+          if (mode === "off"){ cover.style.display = "none"; cover.classList.remove("resuming"); return; }
+          cover.style.display = "";
+          var txt = $("#pausedCoverText");
+          if (mode === "resume"){
+            cover.classList.add("resuming");
+            if (txt) txt.textContent = "Memutar…";
+          } else {
+            cover.classList.remove("resuming");
+            if (txt) txt.textContent = "Dijeda — ketuk untuk lanjut";
+          }
+        }
+        function clearCoverHideTimer(){
+          if (modalCoverHideTimer){ clearTimeout(modalCoverHideTimer); modalCoverHideTimer = null; }
+        }
         window.onYouTubeIframeAPIReady = function(){
           ytApiReady = true;
           if (pendingPlayerInit){ var f = pendingPlayerInit; pendingPlayerInit = null; f(); }
@@ -1264,6 +1287,7 @@
         if (window.YT && window.YT.Player) ytApiReady = true;
         function destroyModalPlayers(){
           stopModalSync();
+          clearCoverHideTimer();
           modalPlayers.forEach(function(p){ try { p.destroy(); } catch (e) {} });
           modalPlayers = [];
           modalReadyCount = 0;
@@ -1303,12 +1327,25 @@
         }
         function onModalPlayerState(e){
           if (!window.YT) return;
-          var cover = $("#pausedCover");
-          if (e.data === YT.PlayerState.PLAYING && cover) cover.style.display = "none";
-          if (e.data === YT.PlayerState.PAUSED && cover) cover.style.display = "";
+          if (e.data === YT.PlayerState.PLAYING){
+            // Layar jeda hanya ditutup kalau sedang tampil (baru dibuka
+            // atau baru lanjut dari jeda). Saat pulih dari buffering di
+            // tengah pemutaran, layar tidak boleh muncul lagi.
+            var cover = $("#pausedCover");
+            if (cover && cover.style.display !== "none"){
+              setPausedCover("resume");
+              clearCoverHideTimer();
+              // Tahan layar ~3 detik: YouTube sempat menampilkan
+              // overlay judulnya sendiri saat video lanjut, layar ini
+              // menutupinya sampai overlay itu hilang.
+              modalCoverHideTimer = setTimeout(function(){ setPausedCover("off"); }, 3000);
+            }
+          }
+          if (e.data === YT.PlayerState.PAUSED){ clearCoverHideTimer(); setPausedCover("paused"); }
           if (e.data === YT.PlayerState.ENDED && activeClip){
-            // Salah satu panel selesai: kembalikan keduanya ke awal
-            // dan jeda, supaya tidak muncul layar akhir YouTube.
+            // Salah satu panel selesai: tutupi layar akhir YouTube
+            // dulu, lalu kembalikan keduanya ke awal dan jeda.
+            setPausedCover("paused");
             var s = startToSecs(activeClip.start);
             modalPlayers.forEach(function(p){ try { p.seekTo(s, true); p.pauseVideo(); } catch (err) {} });
           }
@@ -1331,6 +1368,9 @@
             els.forEach(function(el){
               try { modalPlayers.push(new YT.Player(el, { events: { onReady: onModalPlayerReady, onStateChange: onModalPlayerState } })); } catch (e) {}
             });
+            // Layar "Memutar…" tampil sejak awal, menutupi layar hitam
+            // loading dan overlay YouTube saat video mulai.
+            setPausedCover("resume");
             startModalSync();
             var vt = $("#videoTap");
             if (vt && modalPlayers.length) vt.style.display = "";
@@ -1342,7 +1382,7 @@
             // klik memblokir video selamanya: kembalikan klik ke
             // pemutar YouTube setelah 8 detik.
             setTimeout(function(){
-              if (!modalPlayers.length){ var vt = $("#videoTap"); if (vt) vt.style.display = "none"; }
+              if (!modalPlayers.length){ var vt = $("#videoTap"); if (vt) vt.style.display = "none"; setPausedCover("off"); }
             }, 8000);
           }
         }

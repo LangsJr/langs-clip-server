@@ -431,9 +431,14 @@ app.delete('/api/admin/users/:id', requireAdmin(async (req, res, next) => {
 }));
 
 // ------------------------------------------------------- static + fallback
-app.use(express.static(PUBLIC_DIR, { maxAge: '1h' }));
+// index.html TIDAK boleh di-cache lama: isinya kode aplikasi yang
+// sering berubah — HP yang menyimpan versi lama akan tetap melihat
+// bug yang sudah diperbaiki (pernah terjadi: modal lama dengan
+// timer 0:00/0:45 dan pratinjau palsu).
+app.use(express.static(PUBLIC_DIR, { maxAge: '1h', setHeaders: (res, p) => { if (p.endsWith('index.html')) res.set('Cache-Control', 'no-store'); } }));
 app.use('/api', (req, res) => fail(res, 404, 'Endpoint API tidak ditemukan.'));
 app.use((req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
 });
 

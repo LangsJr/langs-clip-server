@@ -278,6 +278,81 @@ app.delete('/api/clips/:id', requireAuth(async (req, res, next) => {
   } catch (e) { next(e); }
 }));
 
+// ------------------------------------------------------------- render MP4
+// Render MP4 sungguhan lewat worker di VPS (ffmpeg + yt-dlp).
+// Env dibaca per request (bukan saat load) supaya bisa dites.
+function renderWorkerConfig() {
+  return {
+    url: (process.env.RENDER_WORKER_URL || '').replace(/\/+$/, ''),
+    secret: process.env.RENDER_WORKER_SECRET || '',
+  };
+}
+const YT_RENDER_ID_RE = /(?:youtube\.com\/(?:watch\?[^#]*v=|live\/|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/;
+function parseRenderStart(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const t = value.trim();
+    if (/^\d+(\.\d+)?$/.test(t)) return Number(t);
+    const parts = t.split(':').map(Number);
+    if (parts.length >= 2 && parts.length <= 3 && parts.every((p) => Number.isFinite(p) && p >= 0)) {
+      return parts.reduce((acc, p) => acc * 60 + p, 0);
+    }
+  }
+  return null;
+}
+function renderWorkerFetch(path, opts) {
+  const cfg = renderWorkerConfig();
+  return fetch(cfg.url + path, {
+    ...(opts || {}),
+    headers: { 'Content-Type': 'application/json', 'x-render-secret': cfg.secret, ...((opts && opts.headers) || {}) },
+    signal: AbortSignal.timeout(15000),
+  });
+}
+
+app.post('/api/clips/render', requireAuth(async (req, res, next) => {
+  try {
+    const { sourceUrl, start, duration, layout, hook } = req.body || {};
+    if (!YT_RENDER_ID_RE.test(String(sourceUrl || ''))) return fail(res, 400, 'Link YouTube tidak valid — render MP4 hanya dari link YouTube.');
+    const startSecs = parseRenderStart(start);
+    if (startSecs === null || startSecs < 0 || startSecs > 86400) return fail(res, 400, 'Menit awal klip belum benar.');
+    const dur = duration === undefined ? 30 : Math.round(Number(duration));
+    if (!Number.isFinite(dur) || dur < 5 || dur > 120) return fail(res, 400, 'Durasi klip harus 5 sampai 120 detik.');
+    const lay = layout === undefined ? 'split' : layout;
+    if (!['split', 'full'].includes(lay)) return fail(res, 400, 'Layout tidak dikenal.');
+    const hookText = (typeof hook === 'string' && hook.trim()) ? hook.trim().slice(0, 60) : null;
+    const cfg = renderWorkerConfig();
+    if (!cfg.url || !cfg.secret) return fail(res, 503, 'Render MP4 belum dikonfigurasi di server — hubungi admin.');
+    let wres;
+    try {
+      wres = await renderWorkerFetch('/render', { method: 'POST', body: JSON.stringify({ sourceUrl: String(sourceUrl).trim(), start: startSecs, duration: dur, layout: lay, hook: hookText }) });
+    } catch (e) {
+      return fail(res, 502, 'Worker render tidak bisa dihubungi. Coba lagi sebentar lagi.');
+    }
+    const wdata = await wres.json().catch(() => ({}));
+    if (!wres.ok) return fail(res, wres.status === 401 ? 502 : (wres.status || 502), (wdata && wdata.error) || 'Worker render menolak permintaan.');
+    res.status(202).json({ ok: true, jobId: wdata.jobId, status: wdata.status || 'queued' });
+  } catch (e) { next(e); }
+}));
+
+app.get('/api/clips/render/:id', requireAuth(async (req, res, next) => {
+  try {
+    const id = req.params.id;
+    if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/.test(id)) return fail(res, 400, 'ID render tidak valid.');
+    const cfg = renderWorkerConfig();
+    if (!cfg.url || !cfg.secret) return fail(res, 503, 'Render MP4 belum dikonfigurasi di server — hubungi admin.');
+    let wres;
+    try {
+      wres = await renderWorkerFetch('/jobs/' + encodeURIComponent(id));
+    } catch (e) {
+      return fail(res, 502, 'Worker render tidak bisa dihubungi. Coba lagi sebentar lagi.');
+    }
+    const wdata = await wres.json().catch(() => ({}));
+    if (!wres.ok) return fail(res, wres.status === 404 ? 404 : (wres.status || 502), (wdata && wdata.error) || 'Status render tidak bisa dibaca.');
+    const job = wdata.job || {};
+    res.json({ ok: true, job: { id: job.id, status: job.status, progress: job.progress, downloadUrl: job.downloadUrl || null, error: job.error || null } });
+  } catch (e) { next(e); }
+}));
+
 // ---------------------------------------------------------------- schedules
 app.post('/api/schedules', requireAuth(async (req, res, next) => {
   try {

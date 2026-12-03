@@ -177,6 +177,46 @@ async function main() {
   check('list klip tinggal 9', r.status === 200 && r.data.clips.length === 9);
   r = await req('PATCH', '/api/auth/profile', { name: 'Rina P.', favCategory: 'gaming' }, 'rina');
   check('update profil 200', r.status === 200 && r.data.user.name === 'Rina P.' && r.data.user.favCategory === 'gaming');
+
+  // --- render MP4: wajib login, validasi, 503 kalau worker belum diset ---
+  r = await req('POST', '/api/clips/render', { sourceUrl: 'https://www.youtube.com/watch?v=mQ7Hd8780zU', start: 301, duration: 30, layout: 'split' });
+  check('render tanpa login 401', r.status === 401);
+  r = await req('POST', '/api/clips/render', { sourceUrl: 'https://www.youtube.com/watch?v=mQ7Hd8780zU', start: 301, duration: 30, layout: 'split' }, 'rina');
+  check('render tanpa env worker 503', r.status === 503);
+  r = await req('POST', '/api/clips/render', { sourceUrl: 'https://example.com/video', start: 10, duration: 30 }, 'rina');
+  check('render link bukan YouTube 400', r.status === 400);
+  r = await req('POST', '/api/clips/render', { sourceUrl: 'https://www.youtube.com/watch?v=mQ7Hd8780zU', start: 10, duration: 3 }, 'rina');
+  check('render durasi < 5 detik 400', r.status === 400);
+  // Stub fetch worker: render diterima + status done.
+  const savedEnvUrl = process.env.RENDER_WORKER_URL;
+  const savedEnvSecret = process.env.RENDER_WORKER_SECRET;
+  process.env.RENDER_WORKER_URL = 'https://render.test';
+  process.env.RENDER_WORKER_SECRET = 'rahasia-render';
+  const realFetch2 = global.fetch;
+  global.fetch = async (input, init) => {
+    const u = String(input);
+    if (u.startsWith('https://render.test/render')) {
+      const body = JSON.parse(init.body || '{}');
+      if (init.headers && init.headers['x-render-secret'] !== 'rahasia-render') {
+        return { ok: false, status: 401, json: async () => ({ ok: false, error: 'Secret render tidak valid.' }) };
+      }
+      return { ok: true, status: 202, json: async () => ({ ok: true, jobId: 'job-uji-1', status: 'queued' }) };
+    }
+    if (u.startsWith('https://render.test/jobs/')) {
+      return { ok: true, status: 200, json: async () => ({ ok: true, job: { id: 'job-uji-1', status: 'done', progress: 100, downloadUrl: 'https://render.test/files/job-uji-1.mp4', error: null } }) };
+    }
+    return realFetch2(input, init);
+  };
+  r = await req('POST', '/api/clips/render', { sourceUrl: 'https://www.youtube.com/watch?v=mQ7Hd8780zU', start: 301, duration: 30, layout: 'split', hook: 'TAKSI KOCAK!' }, 'rina');
+  check('render dengan env worker 202 + jobId', r.status === 202 && r.data.jobId === 'job-uji-1');
+  r = await req('GET', '/api/clips/render/job-uji-1', null, 'rina');
+  check('renderStatus done + downloadUrl', r.status === 200 && r.data.job && r.data.job.status === 'done' && r.data.job.downloadUrl === 'https://render.test/files/job-uji-1.mp4');
+  r = await req('GET', '/api/clips/render/id-tidak-valid!', null, 'rina');
+  check('renderStatus id tidak valid 400', r.status === 400);
+  global.fetch = realFetch2;
+  if (savedEnvUrl === undefined) delete process.env.RENDER_WORKER_URL; else process.env.RENDER_WORKER_URL = savedEnvUrl;
+  if (savedEnvSecret === undefined) delete process.env.RENDER_WORKER_SECRET; else process.env.RENDER_WORKER_SECRET = savedEnvSecret;
+
   r = await req('POST', '/api/auth/logout', null, 'rina');
   check('logout 200', r.status === 200);
   r = await req('GET', '/api/clips', null, 'rina');

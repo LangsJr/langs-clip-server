@@ -1167,7 +1167,7 @@
                 '</div>' +
               '</div>';
             $(".play-btn", card).addEventListener("click", function(){ openPlayer(clip); });
-            $('[data-act="download"]', card).addEventListener("click", function(){ fakeDownload(this); });
+            $('[data-act="download"]', card).addEventListener("click", function(){ startRender(clip, this, clip.layout); });
             $('[data-act="copy"]', card).addEventListener("click", function(){ copyCaption(clip); });
             $('[data-act="schedule"]', card).addEventListener("click", function(){ openPlayer(clip); });
             $('[data-act="delete"]', card).addEventListener("click", function(){
@@ -1183,10 +1183,63 @@
           $("#results").classList.add("show");
         }
 
-        function fakeDownload(btn){
-          // Jujur: belum ada file MP4 hasil potongan sungguhan — klip di sini
-          // adalah pratinjau dari video sumber. Jangan klaim unduhan dimulai.
-          toast("Unduhan MP4 belum tersedia — klip ini pratinjau dari video sumber. Tekan putar untuk menonton video aslinya.");
+        var renderPollTimer = null;
+        var modalDownloadOrigHtml = null;
+        function stopRenderPoll(){
+          if (renderPollTimer){ clearInterval(renderPollTimer); renderPollTimer = null; }
+        }
+        function startRender(clip, btn, layout){
+          if (!clip || !btn) return;
+          // Kalau tombol ini sudah punya file jadi, tekan lagi = unduh.
+          if (btn.dataset.doneUrl){ window.open(btn.dataset.doneUrl, "_blank"); return; }
+          var origHtml = btn.innerHTML;
+          btn.disabled = true;
+          btn.innerHTML = "Mengirim ke render…";
+          var hook = (clip.cap || "").trim();
+          if (hook){
+            hook = hook.toUpperCase();
+            if (hook.length > 48){
+              var cut = hook.slice(0, 48);
+              var sp = cut.lastIndexOf(" ");
+              hook = (sp > 10 ? cut.slice(0, sp) : cut).trim();
+            }
+          }
+          stopRenderPoll();
+          api("/api/clips/render", { method: "POST", body: {
+            sourceUrl: clip.sourceUrl, start: startToSecs(clip.start), duration: clip.dur,
+            layout: layout || clip.layout || "split", hook: hook || null
+          }}).then(function(data){
+            var jobId = data.jobId;
+            btn.innerHTML = "Merender… 0%";
+            renderPollTimer = setInterval(function(){
+              api("/api/clips/render/" + encodeURIComponent(jobId)).then(function(st){
+                var job = st.job || {};
+                if (job.status === "done" && job.downloadUrl){
+                  stopRenderPoll();
+                  btn.disabled = false;
+                  btn.dataset.doneUrl = job.downloadUrl;
+                  btn.innerHTML = "Unduh MP4";
+                  toast("Klip MP4 selesai — tekan Unduh MP4 untuk menyimpan.");
+                } else if (job.status === "failed"){
+                  stopRenderPoll();
+                  btn.disabled = false;
+                  btn.innerHTML = origHtml;
+                  toast("Render gagal: " + (job.error || "coba lagi sebentar lagi."));
+                } else {
+                  btn.innerHTML = "Merender… " + (typeof job.progress === "number" ? job.progress : 0) + "%";
+                }
+              }).catch(function(err){
+                stopRenderPoll();
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                toast(err.message || "Gagal memeriksa status render.");
+              });
+            }, 3000);
+          }).catch(function(err){
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+            toast(err.message || "Render gagal dimulai.");
+          });
         }
         function copyCaption(clip){
           var text = clip.t + "\n\n" + clip.d + "\n\n" + clip.tags;
@@ -1548,6 +1601,15 @@
           activeClip = clip;
           modalLayout = (clip.layout === "split") ? "split" : "full";
           syncModalLayoutChips();
+          // Reset tombol unduh untuk klip baru (hapus file jadi klip sebelumnya).
+          var dlBtn = $("#modalDownload");
+          if (modalDownloadOrigHtml === null && dlBtn) modalDownloadOrigHtml = dlBtn.innerHTML;
+          if (dlBtn){
+            if (dlBtn.dataset) delete dlBtn.dataset.doneUrl;
+            if (modalDownloadOrigHtml) dlBtn.innerHTML = modalDownloadOrigHtml;
+            dlBtn.disabled = false;
+          }
+          stopRenderPoll();
           $("#modalTitle").textContent = clip.t;
           $("#modalImg").src = thumbFor(clip);
           $("#modalScore").textContent = clip.score;
@@ -1585,13 +1647,14 @@
         $("#pausedCover").addEventListener("click", toggleModalPlayback);
         function closePlayer(){
           stopPlayback();
+          stopRenderPoll();
           modal.classList.remove("open");
           document.body.style.overflow = "";
         }
         $("#modalClose").addEventListener("click", closePlayer);
         modal.addEventListener("click", function(e){ if (e.target === modal) closePlayer(); });
         document.addEventListener("keydown", function(e){ if (e.key === "Escape" && modal.classList.contains("open")) closePlayer(); });
-        $("#modalDownload").addEventListener("click", function(){ fakeDownload(this); });
+        $("#modalDownload").addEventListener("click", function(){ startRender(activeClip, this, modalLayout); });
 
         /* ---------------- scheduling (server) ---------------- */
         function renderSchedList(){

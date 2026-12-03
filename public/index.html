@@ -1459,9 +1459,14 @@
           var words = $$(".w", capEl);
           var pbar = $("#modalBar").parentElement;
           $("#splitPlayer").style.display = isSplit ? "" : "none";
-          $("#modalCaption").style.display = isSplit ? "none" : "";
           var playerEl = modal.querySelector(".player");
           if (playerEl) playerEl.classList.toggle("split-mode", isSplit);
+          // Video asli: subtitle asli sudah tampil di dalam pemutar
+          // YouTube, jadi strip contoh disembunyikan supaya tidak
+          // membeku di satu kalimat. Pratinjau gambar tetap
+          // menampilkan strip karaoke seperti biasa.
+          $("#modalCaption").style.display = (!isSplit && !embed) ? "" : "none";
+          $("#splitSub").style.display = (isSplit && !embed) ? "" : "none";
           if (isSplit){
             // Mode split: facecam di atas, subtitle kecil di bawah
             // facecam, gameplay di bawah. Facecam diambil dari pojok

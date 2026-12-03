@@ -1099,10 +1099,10 @@
           // controls=0: klik video hanya play/pause, tanpa memunculkan
           // tampilan YouTube (judul, tombol bagikan, bar kontrol).
           // modestbranding: logo YouTube sekecil mungkin.
-          return "https://www.youtube.com/embed/" + id + "?start=" + start + "&end=" + end + "&autoplay=1&rel=0&controls=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1" + (muted ? "&mute=1&cc_load_policy=0" : "");
-          // Facecam (muted): caption dimatikan — caption YouTube yang
-          // ter-zoom di panel facecam terpotong di tepi kiri dan tidak
-          // terbaca; caption asli cukup tampil di panel gameplay.
+          return "https://www.youtube.com/embed/" + id + "?start=" + start + "&end=" + end + "&autoplay=1&rel=0&controls=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1" + (muted ? "&mute=1" : "");
+          // Catatan: cc_load_policy=0 TIDAK mematikan caption (hanya
+          // mengikuti preferensi pengguna), jadi caption panel facecam
+          // dimatikan lewat API setOption di onModalPlayerReady.
         }
         function thumbFor(clip){
           // Thumbnail video asli dulu (dari oEmbed saat generate, atau
@@ -1267,6 +1267,7 @@
         var modalShouldPlay = true;
         var modalCoverHideTimer = null;
         var modalRestarting = false;
+        var modalFaceCcDone = false;
         function setPausedCover(mode){
           var cover = $("#pausedCover");
           if (!cover) return;
@@ -1293,13 +1294,22 @@
           stopModalSync();
           clearCoverHideTimer();
           modalRestarting = false;
+          modalFaceCcDone = false;
           modalPlayers.forEach(function(p){ try { p.destroy(); } catch (e) {} });
           modalPlayers = [];
           modalReadyCount = 0;
           pendingPlayerInit = null;
         }
-        function onModalPlayerReady(){
+        function onModalPlayerReady(e){
           modalReadyCount++;
+          // Matikan caption di panel facecam (split) lewat API.
+          // Param cc_load_policy=0 ternyata TIDAK mematikan caption —
+          // nilainya hanya mengikuti preferensi pengguna. Caption yang
+          // ter-zoom di panel facecam terpotong di tepi kiri dan tidak
+          // terbaca, jadi dimatikan lewat setOption di sini.
+          if (modalLayout === "split" && e && e.target && modalPlayers[0] && e.target === modalPlayers[0]){
+            try { e.target.setOption("captions", "track", {}); } catch (err) {}
+          }
           // Kedua panel siap: putar bersamaan supaya tidak ada yang
           // mulai duluan (itu sumber delay facecam vs gameplay).
           if (modalShouldPlay && modalReadyCount >= modalPlayers.length && modalPlayers.length){
@@ -1348,6 +1358,13 @@
         function onModalPlayerState(e){
           if (!window.YT) return;
           if (e.data === YT.PlayerState.PLAYING){
+            // Cadangan: pastikan caption panel facecam mati begitu
+            // video mulai jalan (setOption kadang baru mempan saat
+            // pemutar sudah berputar).
+            if (modalLayout === "split" && !modalFaceCcDone && modalPlayers[0]){
+              modalFaceCcDone = true;
+              try { modalPlayers[0].setOption("captions", "track", {}); } catch (err) {}
+            }
             // Baru habis dan sedang dikembalikan ke awal: begitu ada
             // panel yang mulai jalan dari awal, jedakan keduanya di sana.
             if (modalRestarting){

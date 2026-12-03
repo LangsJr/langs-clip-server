@@ -312,7 +312,7 @@
       .split-player{position:absolute;inset:0;display:flex;flex-direction:column;z-index:2;background:#000}
       .split-face{position:relative;flex:0 0 45%;overflow:hidden;background:#000}
       .split-face .split-media{position:absolute;inset:0;overflow:hidden}
-      .split-face iframe{position:absolute;right:0;top:0;width:333%;aspect-ratio:16/9;border:0;transform:translateY(-55%)}
+      .split-face iframe{position:absolute;right:0;top:0;width:280%;aspect-ratio:16/9;border:0;transform:translateY(-52%)}
       .split-face img{width:100%;height:100%;object-fit:cover;object-position:85% 65%}
       .split-tag{position:absolute;top:6px;right:8px;z-index:3;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:rgba(0,0,0,.65);padding:3px 8px;border-radius:6px}
       .player.split-mode .p-time{top:12px;bottom:auto}
@@ -324,6 +324,7 @@
       .split-game .split-media{position:absolute;inset:0}
       .split-game iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
       .split-game img{width:100%;height:100%;object-fit:cover}
+      .video-tap{position:absolute;inset:0;z-index:5;background:transparent;cursor:pointer}
 
       /* schedule list */
       .sched-list{display:none;margin-top:26px;background:var(--panel);border:1px solid var(--line-soft);border-radius:18px;padding:20px}
@@ -884,6 +885,7 @@
             <div class="split-sub" id="splitSub"></div>
             <div class="split-game"><div class="split-media" id="splitGameMedia"></div></div>
           </div>
+          <div class="video-tap" id="videoTap" style="display:none" title="Ketuk untuk jeda / lanjut"></div>
           <div class="score-badge p-score"><b id="modalScore">90</b><span>Skor Viral</span></div>
           <div class="big-caption" id="modalCaption"></div>
           <span class="p-time" id="modalTime">0:00 / 0:45</span>
@@ -916,6 +918,7 @@
       <span id="toastText">Berhasil</span>
     </div>
 
+    <script src="https://www.youtube.com/iframe_api"></script>
     <script>
       (function(){
         "use strict";
@@ -1084,7 +1087,7 @@
           // controls=0: klik video hanya play/pause, tanpa memunculkan
           // tampilan YouTube (judul, tombol bagikan, bar kontrol).
           // modestbranding: logo YouTube sekecil mungkin.
-          return "https://www.youtube.com/embed/" + id + "?start=" + start + "&end=" + end + "&autoplay=1&rel=0&controls=0&modestbranding=1&iv_load_policy=3&playsinline=1" + (muted ? "&mute=1" : "");
+          return "https://www.youtube.com/embed/" + id + "?start=" + start + "&end=" + end + "&autoplay=1&rel=0&controls=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1" + (muted ? "&mute=1" : "");
         }
         function thumbFor(clip){
           // Thumbnail video asli dulu (dari oEmbed saat generate, atau
@@ -1237,8 +1240,67 @@
         /* ---------------- player modal ---------------- */
         var modal = $("#playerModal");
         var modalLayout = "full";
+        /* YouTube IFrame API: klik di atas video ditangkap lapisan
+           transparan (#videoTap) supaya tidak memunculkan tampilan
+           YouTube, lalu play/pause dikendalikan lewat API — kedua
+           panel (facecam + gameplay) dijeda/dilanjutkan bersamaan. */
+        var ytApiReady = false;
+        var modalPlayers = [];
+        var pendingPlayerInit = null;
+        window.onYouTubeIframeAPIReady = function(){
+          ytApiReady = true;
+          if (pendingPlayerInit){ var f = pendingPlayerInit; pendingPlayerInit = null; f(); }
+        };
+        if (window.YT && window.YT.Player) ytApiReady = true;
+        function destroyModalPlayers(){
+          modalPlayers.forEach(function(p){ try { p.destroy(); } catch (e) {} });
+          modalPlayers = [];
+          pendingPlayerInit = null;
+        }
+        function onModalPlayerState(e){
+          if (window.YT && e.data === YT.PlayerState.ENDED && activeClip){
+            // Salah satu panel selesai: kembalikan keduanya ke awal
+            // dan jeda, supaya tidak muncul layar akhir YouTube.
+            var s = startToSecs(activeClip.start);
+            modalPlayers.forEach(function(p){ try { p.seekTo(s, true); p.pauseVideo(); } catch (err) {} });
+          }
+        }
+        function initModalPlayers(){
+          destroyModalPlayers();
+          var els = [];
+          if (modalLayout === "split"){
+            var f = document.querySelector("#splitFaceMedia iframe");
+            var g = document.querySelector("#splitGameMedia iframe");
+            if (f) els.push(f);
+            if (g) els.push(g);
+          } else {
+            var mv = document.querySelector("#modalVideo iframe");
+            if (mv) els.push(mv);
+          }
+          if (!els.length) return;
+          var create = function(){
+            els.forEach(function(el){
+              try { modalPlayers.push(new YT.Player(el, { events: { onStateChange: onModalPlayerState } })); } catch (e) {}
+            });
+            var vt = $("#videoTap");
+            if (vt && modalPlayers.length) vt.style.display = "";
+          };
+          if (ytApiReady) create();
+          else {
+            pendingPlayerInit = create;
+            // Kalau API gagal dimuat, jangan biarkan lapisan penangkap
+            // klik memblokir video selamanya: kembalikan klik ke
+            // pemutar YouTube setelah 8 detik.
+            setTimeout(function(){
+              if (!modalPlayers.length){ var vt = $("#videoTap"); if (vt) vt.style.display = "none"; }
+            }, 8000);
+          }
+        }
         function stopPlayback(){
           if (playTimer){ clearInterval(playTimer); playTimer = null; }
+          destroyModalPlayers();
+          var vt = $("#videoTap");
+          if (vt) vt.style.display = "none";
           var mv = $("#modalVideo");
           if (mv){ mv.innerHTML = ""; mv.style.display = "none"; }
           var mi = $("#modalImg");
@@ -1292,7 +1354,12 @@
             $("#modalVideo").style.display = "none";
             $("#modalImg").style.display = "";
           }
+          var noteEl = modal.querySelector(".modal-note");
+          if (noteEl) noteEl.textContent = embed ? "Ketuk video untuk jeda / lanjut. Subtitle asli tampil di dalam pemutar." : "Pratinjau — subtitle berjalan sesuai gaya yang kamu pilih.";
           if (embed){
+            initModalPlayers();
+            var vt = $("#videoTap");
+            if (vt) vt.style.display = "";
             words.forEach(function(wEl){ wEl.className = "w done"; });
             $("#modalTime").textContent = "Video asli · mulai " + (clip.start || "0:00");
             if (pbar) pbar.style.display = "none";
@@ -1341,6 +1408,12 @@
         $("#modalReplay").addEventListener("click", function(){
           if (!activeClip) return;
           renderModalVideo(activeClip);
+        });
+        $("#videoTap").addEventListener("click", function(){
+          if (!modalPlayers.length || !window.YT) return;
+          var playing = false;
+          modalPlayers.forEach(function(p){ try { if (p.getPlayerState() === YT.PlayerState.PLAYING) playing = true; } catch (e) {} });
+          modalPlayers.forEach(function(p){ try { if (playing) p.pauseVideo(); else p.playVideo(); } catch (e) {} });
         });
         function closePlayer(){
           stopPlayback();

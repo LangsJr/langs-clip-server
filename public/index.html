@@ -1247,15 +1247,52 @@
         var ytApiReady = false;
         var modalPlayers = [];
         var pendingPlayerInit = null;
+        var modalSyncTimer = null;
+        var modalReadyCount = 0;
+        var modalShouldPlay = true;
         window.onYouTubeIframeAPIReady = function(){
           ytApiReady = true;
           if (pendingPlayerInit){ var f = pendingPlayerInit; pendingPlayerInit = null; f(); }
         };
         if (window.YT && window.YT.Player) ytApiReady = true;
         function destroyModalPlayers(){
+          stopModalSync();
           modalPlayers.forEach(function(p){ try { p.destroy(); } catch (e) {} });
           modalPlayers = [];
+          modalReadyCount = 0;
           pendingPlayerInit = null;
+        }
+        function onModalPlayerReady(){
+          modalReadyCount++;
+          // Kedua panel siap: putar bersamaan supaya tidak ada yang
+          // mulai duluan (itu sumber delay facecam vs gameplay).
+          if (modalShouldPlay && modalReadyCount >= modalPlayers.length && modalPlayers.length){
+            modalPlayers.forEach(function(p){ try { p.playVideo(); } catch (e) {} });
+          }
+        }
+        function startModalSync(){
+          stopModalSync();
+          // Setiap 1,5 detik: kalau kedua panel sedang berputar tapi
+          // waktunya selisih > 0,5 detik, majukan panel yang
+          // tertinggal ke waktu panel yang terdepan.
+          modalSyncTimer = setInterval(function(){
+            if (modalPlayers.length < 2 || !window.YT) return;
+            var times = [], states = [];
+            modalPlayers.forEach(function(p){
+              try { times.push(p.getCurrentTime()); states.push(p.getPlayerState()); } catch (e) { times.push(null); states.push(null); }
+            });
+            if (times[0] == null || times[1] == null) return;
+            if (states[0] !== YT.PlayerState.PLAYING || states[1] !== YT.PlayerState.PLAYING) return;
+            var diff = times[0] - times[1];
+            if (Math.abs(diff) > 0.5){
+              var target = Math.max(times[0], times[1]);
+              var lagging = diff > 0 ? modalPlayers[1] : modalPlayers[0];
+              try { lagging.seekTo(target, true); } catch (e) {}
+            }
+          }, 1500);
+        }
+        function stopModalSync(){
+          if (modalSyncTimer){ clearInterval(modalSyncTimer); modalSyncTimer = null; }
         }
         function onModalPlayerState(e){
           if (window.YT && e.data === YT.PlayerState.ENDED && activeClip){
@@ -1279,9 +1316,11 @@
           }
           if (!els.length) return;
           var create = function(){
+            modalShouldPlay = true;
             els.forEach(function(el){
-              try { modalPlayers.push(new YT.Player(el, { events: { onStateChange: onModalPlayerState } })); } catch (e) {}
+              try { modalPlayers.push(new YT.Player(el, { events: { onReady: onModalPlayerReady, onStateChange: onModalPlayerState } })); } catch (e) {}
             });
+            startModalSync();
             var vt = $("#videoTap");
             if (vt && modalPlayers.length) vt.style.display = "";
           };
@@ -1413,6 +1452,7 @@
           if (!modalPlayers.length || !window.YT) return;
           var playing = false;
           modalPlayers.forEach(function(p){ try { if (p.getPlayerState() === YT.PlayerState.PLAYING) playing = true; } catch (e) {} });
+          modalShouldPlay = !playing;
           modalPlayers.forEach(function(p){ try { if (playing) p.pauseVideo(); else p.playVideo(); } catch (e) {} });
         });
         function closePlayer(){

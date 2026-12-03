@@ -314,7 +314,7 @@
       .split-face .split-media{position:absolute;inset:0;overflow:hidden}
       .split-face iframe{position:absolute;right:0;top:0;width:280%;aspect-ratio:16/9;border:0;transform:translateY(-52%)}
       .split-face img{width:100%;height:100%;object-fit:cover;object-position:85% 65%}
-      .split-tag{position:absolute;top:6px;left:8px;z-index:3;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:rgba(0,0,0,.65);padding:3px 8px;border-radius:6px}
+      .split-tag{position:absolute;bottom:6px;left:8px;z-index:3;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:rgba(0,0,0,.65);padding:3px 8px;border-radius:6px}
       .player.split-mode .p-time{top:12px;bottom:auto}
       .split-sub{flex:0 0 auto;padding:7px 12px;text-align:center;font-size:.8rem;line-height:1.35;background:rgba(255,255,255,.06);border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09)}
       .split-sub .w{opacity:.35;transition:opacity .15s}
@@ -1099,7 +1099,10 @@
           // controls=0: klik video hanya play/pause, tanpa memunculkan
           // tampilan YouTube (judul, tombol bagikan, bar kontrol).
           // modestbranding: logo YouTube sekecil mungkin.
-          return "https://www.youtube.com/embed/" + id + "?start=" + start + "&end=" + end + "&autoplay=1&rel=0&controls=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1" + (muted ? "&mute=1" : "");
+          return "https://www.youtube.com/embed/" + id + "?start=" + start + "&end=" + end + "&autoplay=1&rel=0&controls=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1" + (muted ? "&mute=1&cc_load_policy=0" : "");
+          // Facecam (muted): caption dimatikan — caption YouTube yang
+          // ter-zoom di panel facecam terpotong di tepi kiri dan tidak
+          // terbaca; caption asli cukup tampil di panel gameplay.
         }
         function thumbFor(clip){
           // Thumbnail video asli dulu (dari oEmbed saat generate, atau

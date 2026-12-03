@@ -325,7 +325,7 @@
       .split-game iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
       .split-game img{width:100%;height:100%;object-fit:cover}
       .video-tap{position:absolute;inset:0;z-index:5;background:transparent;cursor:pointer}
-      .paused-cover{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(0,0,0,.94);cursor:pointer;color:#fff}
+      .paused-cover{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#000;cursor:pointer;color:#fff}
       .paused-cover .paused-play{width:66px;height:66px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#111}
       .paused-cover .paused-spinner{display:none;width:44px;height:44px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:var(--accent);animation:pcspin 1s linear infinite}
       .paused-cover.resuming .paused-play{display:none}
@@ -1263,6 +1263,7 @@
         var modalReadyCount = 0;
         var modalShouldPlay = true;
         var modalCoverHideTimer = null;
+        var modalRestarting = false;
         function setPausedCover(mode){
           var cover = $("#pausedCover");
           if (!cover) return;
@@ -1288,6 +1289,7 @@
         function destroyModalPlayers(){
           stopModalSync();
           clearCoverHideTimer();
+          modalRestarting = false;
           modalPlayers.forEach(function(p){ try { p.destroy(); } catch (e) {} });
           modalPlayers = [];
           modalReadyCount = 0;
@@ -1328,6 +1330,21 @@
         function onModalPlayerState(e){
           if (!window.YT) return;
           if (e.data === YT.PlayerState.PLAYING){
+            // Baru habis dan sedang dikembalikan ke awal: begitu ada
+            // panel yang mulai jalan dari awal, jedakan keduanya di sana.
+            if (modalRestarting){
+              modalRestarting = false;
+              clearCoverHideTimer();
+              modalPlayers.forEach(function(p){ try { p.pauseVideo(); } catch (err) {} });
+              setPausedCover("paused");
+              return;
+            }
+            // Seharusnya jeda tapi ada panel yang jalan sendiri: jedakan.
+            if (!modalShouldPlay){
+              modalPlayers.forEach(function(p){ try { p.pauseVideo(); } catch (err) {} });
+              setPausedCover("paused");
+              return;
+            }
             // Layar jeda hanya ditutup kalau sedang tampil (baru dibuka
             // atau baru lanjut dari jeda). Saat pulih dari buffering di
             // tengah pemutaran, layar tidak boleh muncul lagi.
@@ -1343,11 +1360,22 @@
           }
           if (e.data === YT.PlayerState.PAUSED){ clearCoverHideTimer(); setPausedCover("paused"); }
           if (e.data === YT.PlayerState.ENDED && activeClip){
-            // Salah satu panel selesai: tutupi layar akhir YouTube
-            // dulu, lalu kembalikan keduanya ke awal dan jeda.
+            // Segmen habis: kembalikan keduanya ke awal dan parkir di
+            // sana dalam keadaan jeda. seekTo saja tidak cukup dalam
+            // keadaan ENDED — videonya harus sempat jalan dari awal
+            // baru dijeda, kalau tidak ketuk lanjut malah meneruskan
+            // dari titik akhir melewati batas segmen.
             setPausedCover("paused");
+            modalShouldPlay = false;
+            modalRestarting = true;
             var s = startToSecs(activeClip.start);
-            modalPlayers.forEach(function(p){ try { p.seekTo(s, true); p.pauseVideo(); } catch (err) {} });
+            modalPlayers.forEach(function(p){ try { p.seekTo(s, true); } catch (err) {} });
+            setTimeout(function(){
+              modalPlayers.forEach(function(p){ try { p.playVideo(); } catch (err) {} });
+            }, 400);
+            // Pengaman: jangan biarkan status restart menggantung
+            // kalau PLAYING tidak pernah datang.
+            setTimeout(function(){ modalRestarting = false; }, 5000);
           }
         }
         function initModalPlayers(){
@@ -1502,6 +1530,8 @@
           renderModalVideo(activeClip);
         });
         function toggleModalPlayback(){
+          // Ketukan pengguna membatalkan status restart apa pun.
+          modalRestarting = false;
           if (!modalPlayers.length || !window.YT) return;
           var playing = false;
           modalPlayers.forEach(function(p){ try { if (p.getPlayerState() === YT.PlayerState.PLAYING) playing = true; } catch (e) {} });

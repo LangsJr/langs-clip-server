@@ -1305,10 +1305,9 @@
         }
         function startModalSync(){
           stopModalSync();
-          // Setiap 1,5 detik: kalau kedua panel sedang berputar tapi
-          // waktunya selisih > 0,5 detik, majukan panel yang
-          // tertinggal ke waktu panel yang terdepan.
-          modalSyncTimer = setInterval(function(){
+          var ticks = 0;
+          var tick = function(){
+            ticks++;
             if (modalPlayers.length < 2 || !window.YT) return;
             var times = [], states = [];
             modalPlayers.forEach(function(p){
@@ -1317,12 +1316,28 @@
             if (times[0] == null || times[1] == null) return;
             if (states[0] !== YT.PlayerState.PLAYING || states[1] !== YT.PlayerState.PLAYING) return;
             var diff = times[0] - times[1];
-            if (Math.abs(diff) > 0.5){
+            if (Math.abs(diff) > 10){
+              // Selisih sangat besar (mis. satu panel baru diulang dari
+              // awal sementara yang lain masih di akhir): mundurkan panel
+              // yang terdepan ke waktu panel yang tertinggal.
+              var target = Math.min(times[0], times[1]);
+              var leader = diff > 0 ? modalPlayers[0] : modalPlayers[1];
+              try { leader.seekTo(target, true); } catch (e) {}
+            } else if (Math.abs(diff) > 0.5){
               var target = Math.max(times[0], times[1]);
               var lagging = diff > 0 ? modalPlayers[1] : modalPlayers[0];
               try { lagging.seekTo(target, true); } catch (e) {}
             }
-          }, 1500);
+          };
+          // 8 detik pertama dicek tiap 600ms (saat buka/ulang, kedua
+          // panel mulai tidak persis bersamaan), setelah itu tiap 1,5 detik.
+          modalSyncTimer = setInterval(function(){
+            tick();
+            if (ticks >= 13){
+              clearInterval(modalSyncTimer);
+              modalSyncTimer = setInterval(tick, 1500);
+            }
+          }, 600);
         }
         function stopModalSync(){
           if (modalSyncTimer){ clearInterval(modalSyncTimer); modalSyncTimer = null; }

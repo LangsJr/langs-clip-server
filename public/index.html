@@ -325,6 +325,9 @@
       .split-game iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
       .split-game img{width:100%;height:100%;object-fit:cover}
       .video-tap{position:absolute;inset:0;z-index:5;background:transparent;cursor:pointer}
+      .paused-cover{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(0,0,0,.78);cursor:pointer;color:#fff}
+      .paused-cover .paused-play{width:66px;height:66px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#111}
+      .paused-cover span{font-size:.85rem;font-weight:700}
 
       /* schedule list */
       .sched-list{display:none;margin-top:26px;background:var(--panel);border:1px solid var(--line-soft);border-radius:18px;padding:20px}
@@ -886,6 +889,10 @@
             <div class="split-game"><div class="split-media" id="splitGameMedia"></div></div>
           </div>
           <div class="video-tap" id="videoTap" style="display:none" title="Ketuk untuk jeda / lanjut"></div>
+          <div class="paused-cover" id="pausedCover" style="display:none">
+            <div class="paused-play"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>
+            <span>Dijeda — ketuk untuk lanjut</span>
+          </div>
           <div class="score-badge p-score"><b id="modalScore">90</b><span>Skor Viral</span></div>
           <div class="big-caption" id="modalCaption"></div>
           <span class="p-time" id="modalTime">0:00 / 0:45</span>
@@ -1295,7 +1302,11 @@
           if (modalSyncTimer){ clearInterval(modalSyncTimer); modalSyncTimer = null; }
         }
         function onModalPlayerState(e){
-          if (window.YT && e.data === YT.PlayerState.ENDED && activeClip){
+          if (!window.YT) return;
+          var cover = $("#pausedCover");
+          if (e.data === YT.PlayerState.PLAYING && cover) cover.style.display = "none";
+          if (e.data === YT.PlayerState.PAUSED && cover) cover.style.display = "";
+          if (e.data === YT.PlayerState.ENDED && activeClip){
             // Salah satu panel selesai: kembalikan keduanya ke awal
             // dan jeda, supaya tidak muncul layar akhir YouTube.
             var s = startToSecs(activeClip.start);
@@ -1340,6 +1351,8 @@
           destroyModalPlayers();
           var vt = $("#videoTap");
           if (vt) vt.style.display = "none";
+          var pc = $("#pausedCover");
+          if (pc) pc.style.display = "none";
           var mv = $("#modalVideo");
           if (mv){ mv.innerHTML = ""; mv.style.display = "none"; }
           var mi = $("#modalImg");
@@ -1448,13 +1461,15 @@
           if (!activeClip) return;
           renderModalVideo(activeClip);
         });
-        $("#videoTap").addEventListener("click", function(){
+        function toggleModalPlayback(){
           if (!modalPlayers.length || !window.YT) return;
           var playing = false;
           modalPlayers.forEach(function(p){ try { if (p.getPlayerState() === YT.PlayerState.PLAYING) playing = true; } catch (e) {} });
           modalShouldPlay = !playing;
           modalPlayers.forEach(function(p){ try { if (playing) p.pauseVideo(); else p.playVideo(); } catch (e) {} });
-        });
+        }
+        $("#videoTap").addEventListener("click", toggleModalPlayback);
+        $("#pausedCover").addEventListener("click", toggleModalPlayback);
         function closePlayer(){
           stopPlayback();
           modal.classList.remove("open");

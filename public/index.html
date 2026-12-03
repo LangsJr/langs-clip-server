@@ -314,7 +314,7 @@
       .split-face .split-media{position:absolute;inset:0;overflow:hidden}
       .split-face iframe{position:absolute;right:0;top:0;width:280%;aspect-ratio:16/9;border:0;transform:translateY(-52%)}
       .split-face img{width:100%;height:100%;object-fit:cover;object-position:85% 65%}
-      .split-tag{position:absolute;top:6px;right:8px;z-index:3;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:rgba(0,0,0,.65);padding:3px 8px;border-radius:6px}
+      .split-tag{position:absolute;top:6px;left:8px;z-index:3;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:rgba(0,0,0,.65);padding:3px 8px;border-radius:6px}
       .player.split-mode .p-time{top:12px;bottom:auto}
       .split-sub{flex:0 0 auto;padding:7px 12px;text-align:center;font-size:.8rem;line-height:1.35;background:rgba(255,255,255,.06);border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09)}
       .split-sub .w{opacity:.35;transition:opacity .15s}
@@ -1453,6 +1453,9 @@
         function renderModalVideo(clip){
           stopPlayback();
           var embed = ytEmbedUrl(clip);
+          // Tutupi pemutar SEBELUM iframe dimasukkan, supaya overlay
+          // YouTube tidak sempat berkedip di awal loading.
+          if (embed) setPausedCover("resume");
           var isSplit = modalLayout === "split";
           var capEl = isSplit ? $("#splitSub") : $("#modalCaption");
           capEl.innerHTML = (clip.words || []).map(function(w){ return '<span class="w">' + esc(w) + '</span>'; }).join(" ");
